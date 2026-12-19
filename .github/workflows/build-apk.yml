@@ -1,44 +1,33 @@
-name: Build VoiceX APK
+name: Build VoiceX Gaming APK
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - '*.zip'
-      - '.github/workflows/**'
+    branches: [ main ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
+      - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Extract project
-        run: |
-          mkdir project
-          unzip "$(find . -maxdepth 1 -name '*.zip' | head -1)" -d project
-
-      - name: Build APK
-        run: |
-          ROOT=$(dirname "$(find project -name settings.gradle.kts | head -1)")
-          cd "$ROOT"
-          gradle assembleDebug
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: VoiceXGaming-APK
-          path: project/**/app/build/outputs/apk/debug/*.apk
+          name: VoiceXGaming-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
