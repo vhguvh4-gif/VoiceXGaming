@@ -52,23 +52,52 @@ class Rc0Processor private constructor(
             random: kotlin.random.Random = kotlin.random.Random.Default,
         ): Rc0Processor {
             require(chunkFrames in 1..40) { "Invalid rc.0 chunk" }
+
             val chunk = max(4, ((chunkFrames + 3) / 4) * 4)
             val p = max(chunk / 4, min(256, attnPositions))
+            val created = ArrayList<StatefulSession>(3)
 
-            val opts = OrtSession.SessionOptions()
-            opts.setIntraOpNumThreads(max(1, Runtime.getRuntime().availableProcessors() / 2))
-            opts.setInterOpNumThreads(1)
-            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            try {
+                return OrtSession.SessionOptions().use { opts ->
+                    opts.setIntraOpNumThreads(
+                        max(1, Runtime.getRuntime().availableProcessors() / 2)
+                    )
+                    opts.setInterOpNumThreads(1)
+                    opts.setOptimizationLevel(
+                        OrtSession.SessionOptions.OptLevel.ALL_OPT
+                    )
 
-            fun session(g: StreamingGraph): StatefulSession {
-                val s = env.createSession(g.bytes, opts)
-                return StatefulSession(env, s, g.states, g.inputs, g.outputs)
+                    fun session(g: StreamingGraph): StatefulSession {
+                        val raw = env.createSession(g.bytes, opts)
+                        try {
+                            val wrapped = StatefulSession(
+                                env, raw, g.states, g.inputs, g.outputs
+                            )
+                            created.add(wrapped)
+                            return wrapped
+                        } catch (t: Throwable) {
+                            raw.close()
+                            throw t
+                        }
+                    }
+
+                    val pitch = session(buildRc0Pitch(model.pitch, chunk))
+                    val phone = session(buildRc0Phone(model.phone, chunk, p))
+                    val vocoder = session(buildRc0Vocoder(model.wg, chunk))
+
+                    Rc0Processor(
+                        chunk, model, params, pitch, phone, vocoder, random
+                    ).also { it.reset() }
+                }
+            } catch (t: Throwable) {
+                for (session in created.asReversed()) {
+                    try {
+                        session.close()
+                    } catch (_: Exception) {
+                    }
+                }
+                throw t
             }
-
-            val pitch = session(buildRc0Pitch(model.pitch, chunk))
-            val phone = session(buildRc0Phone(model.phone, chunk, p))
-            val vocoder = session(buildRc0Vocoder(model.wg, chunk))
-            return Rc0Processor(chunk, model, params, pitch, phone, vocoder, random).also { it.reset() }
         }
     }
 
