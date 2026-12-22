@@ -22,6 +22,8 @@ import android.net.Uri
 class MainActivity : Activity() {
     private var engine: VoiceEngine? = null
     private lateinit var status: TextView
+    private lateinit var modelStatus: TextView
+    private lateinit var modelImportButton: Button
     private lateinit var startButton: Button
     private lateinit var effectSpinner: Spinner
     private lateinit var pitchLabel: TextView
@@ -106,6 +108,25 @@ class MainActivity : Activity() {
         }
         layout.addView(pitchSeek, matchWrap())
 
+        addSection(layout, "BEATRICE MODEL", white)
+
+        modelStatus = TextView(this).apply {
+            text = "●  NO MODEL IMPORTED"
+            textSize = 13f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 4, 0, 10)
+        }
+        layout.addView(modelStatus, matchWrap())
+
+        modelImportButton = Button(this).apply {
+            text = "IMPORT BEATRICE MODEL"
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                startActivityForResult(intent, 78)
+            }
+        }
+        layout.addView(modelImportButton, matchWrap())
+
         addSection(layout, "LIVE MONITOR", white)
         val hint = TextView(this).apply {
             text = "Use headphones to reduce feedback. Start monitoring to hear the processed microphone audio."
@@ -172,6 +193,48 @@ class MainActivity : Activity() {
             status.setTextColor(Color.RED)
             engine = null
         }
+    }
+
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode != 78) return
+
+        if (resultCode != Activity.RESULT_OK) {
+            modelStatus.text = "●  IMPORT CANCELLED"
+            return
+        }
+
+        val treeUri = data?.data
+        if (treeUri == null) {
+            modelStatus.text = "IMPORT FAILED: NO FOLDER"
+            return
+        }
+
+        modelStatus.text = "●  IMPORTING MODEL..."
+        modelImportButton.isEnabled = false
+
+        Thread {
+            try {
+                val directory = ModelStorage.importModel(this, treeUri)
+                runOnUiThread {
+                    modelStatus.text = "●  MODEL IMPORTED: ${directory.name}"
+                    modelStatus.setTextColor(Color.GREEN)
+                    modelImportButton.isEnabled = true
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    modelStatus.text =
+                        "IMPORT FAILED: ${e.message ?: "UNKNOWN ERROR"}"
+                    modelStatus.setTextColor(Color.RED)
+                    modelImportButton.isEnabled = true
+                }
+            }
+        }.start()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
