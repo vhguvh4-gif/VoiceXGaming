@@ -1,0 +1,7 @@
+.gradle/
+build/
+**/build/
+local.properties
+*.bak
+*.oxo
+app/src/main/java/com/voicex/gaming/engine_backup/
